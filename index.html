@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Packliste" />
+  <title>Packliste – Reise- & Gepäckplaner</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <img src="./icon.svg" alt="Logo" />
+      <span>Packliste</span>
+    </div>
+
+    <nav class="desktop-nav" aria-label="Hauptnavigation">
+      <button class="nav-btn active" data-tab="pack">Packliste</button>
+      <button class="nav-btn" data-tab="prep">Vorbereitung & Review</button>
+      <button class="nav-btn" data-tab="catalog">Artikel-Katalog</button>
+      <button class="nav-btn" data-tab="trips">Reisen & Sync</button>
+    </nav>
+
+    <div class="header-actions">
+      <span id="netPill" class="net-pill"><span class="net-dot"></span><span id="netLabel">Online</span></span>
+      <button id="syncQuickBtn" class="btn btn-sm hidden" title="Mit Supabase synchronisieren">↻ Sync</button>
+      <button id="themeBtn" class="btn btn-icon" title="Hell/Dunkel wechseln">🌓</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: PACKLISTE -->
+    <section id="tab-pack" class="tab-view">
+      <div class="card">
+        <div class="trip-topbar">
+          <div class="trip-select-wrap">
+            <select id="tripSelector" class="select" aria-label="Aktive Reise wählen"></select>
+          </div>
+          <button id="toggleSelectModeBtn" class="btn" title="Manuell Artikel für diese Reise auswählen oder abwählen">☑ Artikel wählen</button>
+          <button id="openNewTripBtn" class="btn btn-primary">+ Neue Reise</button>
+          <button id="editTripBtn" class="btn" title="Reise-Details bearbeiten">⚙ Reise</button>
+        </div>
+
+        <div id="tripMetaRow" class="trip-meta-row"></div>
+
+        <div class="progress-wrap">
+          <div class="progress-label">
+            <span id="progressText">0 / 0 gepackt</span>
+            <span id="totalWeightText">0,0 kg gesamt</span>
+          </div>
+          <div class="progress-bar">
+            <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="bagChips" class="bag-chips"></div>
+      </div>
+
+      <div id="selectModeBanner" class="banner banner-info hidden"></div>
+      <div id="flightWarningBanner" class="banner banner-danger hidden"></div>
+      <div id="bundleSuggestionBanner" class="banner banner-info hidden"></div>
+
+      <div class="toolbar" id="packToolbar">
+        <div class="pill-group" role="group" aria-label="Gruppierung">
+          <button class="pill-btn active" data-group="category">Nach Kategorie</button>
+          <button class="pill-btn" data-group="bag">Nach Gepäckstück</button>
+        </div>
+
+        <div class="filter-chips" id="packFilters">
+          <button class="fchip active" data-filter="all">Alle</button>
+          <button class="fchip" data-filter="open">Offen</button>
+          <button class="fchip" data-filter="todo">Besorgen/Waschen</button>
+          <button class="fchip" data-filter="lastMinute">⏰ Last-Minute</button>
+          <button class="fchip" data-filter="flight">⚠ Flug-Hinweise</button>
+        </div>
+      </div>
+
+      <div class="quick-add">
+        <input id="packSearchInput" class="input" type="search" placeholder="In Liste filtern oder Artikel aus Katalog hinzufügen..." autocomplete="off" />
+        <div id="quickAddDropdown" class="quick-add-dropdown hidden"></div>
+      </div>
+
+      <div id="packListContainer"></div>
+    </section>
+
+    <!-- TAB 2: VORBEREITUNG & REVIEW -->
+    <section id="tab-prep" class="tab-view hidden">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Aufgaben vor Abreise</h2>
+            <button id="genTodosBtn" class="btn btn-sm">⚡ Smart generieren</button>
+          </div>
+          <p class="muted" id="prepTripSubtitle"></p>
+
+          <div class="form-group" style="display:flex; gap:0.4rem; margin-top:0.7rem;">
+            <select id="newTodoPhase" class="select" style="max-width:150px;">
+              <option value="weeks">Wochen vorher</option>
+              <option value="days">Tage vorher</option>
+              <option value="eve">Abend vorher</option>
+            </select>
+            <input id="newTodoText" class="input" placeholder="Neue Aufgabe hinzufügen..." />
+            <button id="addTodoBtn" class="btn btn-primary">+</button>
+          </div>
+
+          <div id="todosContainer"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Nachbereitung (Post-Trip Review)</h2>
+          </div>
+          <p class="muted">Markiere Dinge, die du auf dieser Reise <strong>nicht gebraucht</strong> hast. Die App merkt sich dauerhaften Ballast für künftige Reisen.</p>
+
+          <div class="form-group mt-1">
+            <label class="form-label" for="missingNotesInput">Was hat auf dieser Reise gefehlt?</label>
+            <textarea id="missingNotesInput" class="textarea" rows="3" placeholder="z. B. Mehrfachstecker, dünne Regenjacke, Ersatz-Ladekabel..."></textarea>
+            <div style="display:flex; gap:0.4rem; margin-top:0.4rem;">
+              <input id="missingQuickCatalogInput" class="input" placeholder="Fehlenden Artikel direkt in Katalog aufnehmen..." />
+              <button id="addMissingToCatalogBtn" class="btn btn-sm btn-primary">+ Katalog</button>
+            </div>
+          </div>
+
+          <h3 style="font-size:0.9rem; margin: 1rem 0 0.5rem;">Unbenutzte Artikel markieren</h3>
+          <input id="reviewSearchInput" class="input" placeholder="Artikel suchen..." style="margin-bottom:0.5rem;" />
+          <div id="reviewItemsContainer" style="max-height:420px; overflow-y:auto;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ARTIKEL-KATALOG -->
+    <section id="tab-catalog" class="tab-view hidden">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Artikel-Stammdaten (<span id="catalogCount">0</span>)</h2>
+          <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+            <button id="resetAllDefaultsBtn" class="btn btn-sm" title="Alle angepassten Gewichte & Regeln auf Initial-Defaults zurücksetzen">↺ Alle auf Default</button>
+            <button id="addCatalogItemBtn" class="btn btn-primary btn-sm">+ Neuer Artikel</button>
+          </div>
+        </div>
+        <p class="muted" style="margin:-0.25rem 0 0.75rem;">Reihenfolge entspricht deiner Excel-Liste (mit ↑/↓ änderbar). Gewichte sind kalibriert auf ca. 1,85 m / 80 kg (Gr. M–L, Jeans 32/32).</p>
+
+        <div class="toolbar">
+          <input id="catalogSearchInput" class="input" style="max-width:260px;" type="search" placeholder="Artikel suchen..." />
+          <select id="catalogCategoryFilter" class="select" style="max-width:180px;"></select>
+          <label class="check-chip">
+            <input id="showModifiedOnlyToggle" type="checkbox" /> Nur angepasste
+          </label>
+          <label class="check-chip">
+            <input id="showArchivedToggle" type="checkbox" /> Archivierte
+          </label>
+        </div>
+
+        <div id="catalogListContainer"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: REISEN, STATISTIK & SYNC -->
+    <section id="tab-trips" class="tab-view hidden">
+      <div class="grid-3" id="statsSummaryGrid" style="margin-bottom:1rem;"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Alle Reisen (<span id="tripsCount">0</span>)</h2>
+            <button id="openNewTripBtn2" class="btn btn-sm btn-primary">+ Neue Reise</button>
+          </div>
+          <input id="tripsSearchInput" class="input" placeholder="Reise suchen..." style="margin-bottom:0.75rem;" />
+          <div id="tripsListContainer" style="max-height:460px; overflow-y:auto;"></div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">☁ Supabase Cloud-Sync</h2>
+              <span id="syncStatusBadge" class="badge badge-muted">Nicht verbunden</span>
+            </div>
+            <p class="muted">Dein Supabase-Projekt ist bereits vorkonfiguriert. Melde dich auf PC & Handy einfach mit deiner Supabase-E-Mail und deinem Passwort an – der Login bleibt lokal auf dem Gerät gespeichert.</p>
+
+            <div class="grid-2 mt-1">
+              <div class="form-group">
+                <label class="form-label" for="sbEmail">E-Mail</label>
+                <input id="sbEmail" class="input" type="email" placeholder="du@beispiel.de" autocomplete="username" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sbPassword">Passwort</label>
+                <input id="sbPassword" class="input" type="password" placeholder="••••••••" autocomplete="current-password" />
+              </div>
+            </div>
+
+            <details class="form-group" style="background:var(--surface-alt); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0.5rem 0.7rem;">
+              <summary style="cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--text-muted);">⚙ Server-Verbindung (bereits vorkonfiguriert)</summary>
+              <div class="form-group mt-1">
+                <label class="form-label" for="sbUrl">Supabase Project URL</label>
+                <input id="sbUrl" class="input" value="https://seufbkrpebmhzfxalewg.supabase.co" placeholder="https://deinprojekt.supabase.co" />
+              </div>
+              <div class="form-group" style="margin-bottom:0.2rem;">
+                <label class="form-label" for="sbKey">Supabase Publishable / Anon Key</label>
+                <input id="sbKey" class="input" type="text" value="sb_publishable_coENg3NAU8ORTGorxMjgMA_kKO9x5Yz" placeholder="sb_publishable_..." />
+              </div>
+            </details>
+            <div style="display:flex; flex-wrap:wrap; gap:0.45rem; margin-bottom:0.65rem;">
+              <button id="sbLoginBtn" class="btn btn-primary btn-sm">Anmelden & Verbinden</button>
+              <button id="sbPushBtn" class="btn btn-sm">↑ In Cloud sichern</button>
+              <button id="sbPullBtn" class="btn btn-sm">↓ Aus Cloud laden</button>
+              <button id="sbLogoutBtn" class="btn btn-sm btn-danger hidden">Abmelden</button>
+            </div>
+            <label class="check-chip">
+              <input id="sbAutoSync" type="checkbox" /> Auto-Sync nach Änderungen aktivieren
+            </label>
+            <div id="sbLastSync" class="muted mt-1"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Gepäckstücke (Dropdown-Optionen)</h2>
+            </div>
+            <div id="bagsEditorList" class="bag-chips" style="margin-top:0; margin-bottom:0.65rem;"></div>
+            <div style="display:flex; gap:0.4rem;">
+              <input id="newBagInput" class="input" placeholder="Neues Gepäckstück (z. B. Dachbox)..." />
+              <button id="addBagBtn" class="btn btn-sm btn-primary">Hinzufügen</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Lokales Backup & Export</h2>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+              <button id="exportJsonBtn" class="btn btn-sm">⬇ JSON Backup</button>
+              <label class="btn btn-sm" style="margin:0;">
+                ⬆ JSON Import <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+              </label>
+              <button id="exportCsvBtn" class="btn btn-sm">⬇ Aktive Reise als CSV</button>
+              <button id="resetDataBtn" class="btn btn-sm btn-danger">↺ Auf Excel-Stand zurücksetzen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Statistik & Ballast-Check</h2>
+        </div>
+        <div class="grid-2" id="insightsContainer"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="Mobile Navigation">
+    <button class="active" data-tab="pack"><span class="nav-ico">🧳</span><span>Packliste</span></button>
+    <button data-tab="prep"><span class="nav-ico">✅</span><span>Prep/Review</span></button>
+    <button data-tab="catalog"><span class="nav-ico">📦</span><span>Katalog</span></button>
+    <button data-tab="trips"><span class="nav-ico">☁</span><span>Reisen/Sync</span></button>
+  </nav>
+
+  <!-- MODAL: NEUE REISE WIZARD -->
+  <div id="newTripModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Neue Reise anlegen</h3>
+        <button class="btn btn-icon" data-close-modal="newTripModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pill-group" style="margin-bottom:1rem; width:100%;">
+          <button class="pill-btn active" style="flex:1;" data-wiz-mode="profile">⚡ Smart-Profil</button>
+          <button class="pill-btn" style="flex:1;" data-wiz-mode="copy">📋 Vorlage (+ Kombi)</button>
+          <button class="pill-btn" style="flex:1;" data-wiz-mode="empty">📄 Leer starten</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="wizName">Reisename</label>
+            <input id="wizName" class="input" placeholder="z. B. Island Roadtrip 2027" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="wizDays">Dauer (Tage)</label>
+            <input id="wizDays" class="input" type="number" min="1" max="365" value="10" />
+          </div>
+        </div>
+
+        <div id="wizProfileFields">
+          <div class="grid-3">
+            <div class="form-group">
+              <label class="form-label" for="wizTransport">Transport</label>
+              <select id="wizTransport" class="select">
+                <option value="Flug">Flug</option>
+                <option value="Auto">Auto / Camper</option>
+                <option value="Bahn">Bahn / Bus</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="wizAccom">Unterkunft</label>
+              <select id="wizAccom" class="select">
+                <option value="Hotel">Hotel / Hostel</option>
+                <option value="Camping">Camping / Zelt</option>
+                <option value="FeWo">Ferienwohnung</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="wizClimate">Klima</label>
+              <select id="wizClimate" class="select">
+                <option value="Warm">Warm / Sommer</option>
+                <option value="Gemäßigt">Gemäßigt / Übergang</option>
+                <option value="Kalt">Kalt / Winter</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Aktivitäten & Besonderheiten</label>
+            <div class="checkbox-grid" id="wizActivities">
+              <label class="check-chip"><input type="checkbox" value="international" /> Fernreise / Nicht-EU</label>
+              <label class="check-chip"><input type="checkbox" value="rain" /> Regen wahrscheinlich</label>
+              <label class="check-chip"><input type="checkbox" value="beach" checked /> Strand / Baden</label>
+              <label class="check-chip"><input type="checkbox" value="hiking" /> Wandern</label>
+              <label class="check-chip"><input type="checkbox" value="diving" /> Tauchen / Schnorcheln</label>
+              <label class="check-chip"><input type="checkbox" value="photo" checked /> Fotografie (DSLR)</label>
+              <label class="check-chip"><input type="checkbox" value="drone" /> Drohne</label>
+              <label class="check-chip"><input type="checkbox" value="business" /> Business / Schick</label>
+              <label class="check-chip"><input type="checkbox" value="music" /> Gitarre / Musik</label>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="check-chip">
+                <input id="wizCanWash" type="checkbox" /> Waschmöglichkeit vor Ort
+              </label>
+            </div>
+            <div class="form-group" id="wizWashWrap" style="display:none;">
+              <label class="form-label" for="wizWashInterval">Waschintervall (alle X Tage)</label>
+              <input id="wizWashInterval" class="input" type="number" min="2" max="30" value="7" />
+            </div>
+          </div>
+          <div id="wizPreviewText" class="banner banner-info" style="margin-bottom:0;"></div>
+        </div>
+
+        <div id="wizCopyFields" class="hidden">
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label" for="wizCopySelect">Vergangene Reise als Vorlage</label>
+              <select id="wizCopySelect" class="select"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="wizCopyTransport">Transport (für neue Reise)</label>
+              <select id="wizCopyTransport" class="select">
+                <option value="Flug">Flug</option>
+                <option value="Auto">Auto / Camper</option>
+                <option value="Bahn">Bahn / Bus</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="padding:0.65rem 0.75rem; background:var(--surface-alt); border:1px solid var(--border); border-radius:var(--radius-sm);">
+            <label class="form-label" style="margin-bottom:0.45rem;">✨ Kombi: Fehlende Artikel nach Attributen ergänzen (optional)</label>
+            <div class="grid-2" style="margin-bottom:0.45rem;">
+              <div>
+                <label class="form-label" for="wizCopyExtraClimate" style="font-size:0.76rem; color:var(--text-muted);">+ Klima ergänzen</label>
+                <select id="wizCopyExtraClimate" class="select">
+                  <option value="">— Kein extra Klima —</option>
+                  <option value="warm">+ Warm / Sommer</option>
+                  <option value="moderate">+ Gemäßigt / Übergang</option>
+                  <option value="cold">+ Kalt / Winter</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label" for="wizCopyExtraAccom" style="font-size:0.76rem; color:var(--text-muted);">+ Unterkunft ergänzen</label>
+                <select id="wizCopyExtraAccom" class="select">
+                  <option value="">— Keine extra Unterkunft —</option>
+                  <option value="camping">+ Camping / Zelt</option>
+                  <option value="fewo">+ Ferienwohnung</option>
+                </select>
+              </div>
+            </div>
+            <label class="form-label" style="font-size:0.76rem; color:var(--text-muted);">+ Aktivitäten / Besonderheiten ergänzen</label>
+            <div class="checkbox-grid" id="wizCopyExtraActivities">
+              <label class="check-chip"><input type="checkbox" value="international" /> Fernreise / Nicht-EU</label>
+              <label class="check-chip"><input type="checkbox" value="rain" /> Regen</label>
+              <label class="check-chip"><input type="checkbox" value="beach" /> Strand / Baden</label>
+              <label class="check-chip"><input type="checkbox" value="hiking" /> Wandern</label>
+              <label class="check-chip"><input type="checkbox" value="diving" /> Tauchen / Schnorcheln</label>
+              <label class="check-chip"><input type="checkbox" value="photo" /> Fotografie (DSLR)</label>
+              <label class="check-chip"><input type="checkbox" value="drone" /> Drohne</label>
+              <label class="check-chip"><input type="checkbox" value="business" /> Business / Schick</label>
+              <label class="check-chip"><input type="checkbox" value="music" /> Gitarre / Musik</label>
+            </div>
+          </div>
+
+          <div class="form-group" style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
+            <label class="check-chip">
+              <input id="wizCopyScaleQty" type="checkbox" checked /> Mengen an Tage & Gepäck anpassen
+            </label>
+            <label class="check-chip">
+              <input id="wizCopyCanWash" type="checkbox" /> Waschmöglichkeit vor Ort
+            </label>
+            <div id="wizCopyWashWrap" style="display:none; align-items:center; gap:0.35rem; font-size:0.82rem;">
+              <span>alle</span>
+              <input id="wizCopyWashInterval" class="input" type="number" min="2" max="30" value="7" style="width:62px; padding:0.25rem 0.45rem;" />
+              <span>Tage</span>
+            </div>
+          </div>
+
+          <div id="wizCopyPreviewText" class="banner banner-info" style="margin-bottom:0;"></div>
+        </div>
+        <div class="form-group" id="wizBagsSection" style="margin-top:0.85rem; padding-top:0.75rem; border-top:1px solid var(--border);">
+          <label class="form-label">🧳 Gepäck für diese Reise auswählen (optional mit kg-Limit)</label>
+          <div id="wizBagPresets" class="preset-row"></div>
+          <div id="wizBagsGrid" class="bag-select-grid"></div>
+        </div>
+
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close-modal="newTripModal">Abbrechen</button>
+        <button id="createTripConfirmBtn" class="btn btn-primary">Reise erstellen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: REISE BEARBEITEN -->
+  <div id="editTripModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Reise-Details bearbeiten</h3>
+        <button class="btn btn-icon" data-close-modal="editTripModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="etName">Reisename</label>
+            <input id="etName" class="input" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="etDays">Dauer (Tage)</label>
+            <input id="etDays" class="input" type="number" min="1" max="365" />
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="form-group">
+            <label class="form-label" for="etTransport">Transport</label>
+            <select id="etTransport" class="select">
+              <option value="Flug">Flug</option>
+              <option value="Auto">Auto / Camper</option>
+              <option value="Bahn">Bahn / Bus</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="etAccom">Unterkunft</label>
+            <select id="etAccom" class="select">
+              <option value="Hotel">Hotel / Hostel</option>
+              <option value="Camping">Camping / Zelt</option>
+              <option value="FeWo">Ferienwohnung</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="etClimate">Klima</label>
+            <select id="etClimate" class="select">
+              <option value="Warm">Warm / Sommer</option>
+              <option value="Gemäßigt">Gemäßigt / Übergang</option>
+              <option value="Kalt">Kalt / Winter</option>
+            </select>
+          </div>
+        </div>
+      
+        <div class="form-group" style="margin-top:0.6rem; padding-top:0.75rem; border-top:1px solid var(--border);">
+          <label class="form-label">🧳 Gepäck dieser Reise (inkl. optionaler kg-Limits)</label>
+          <div id="etBagPresets" class="preset-row"></div>
+          <div id="etBagsGrid" class="bag-select-grid"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close-modal="editTripModal">Abbrechen</button>
+        <button id="saveTripEditBtn" class="btn btn-primary">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ARTIKEL BEARBEITEN / ANLEGEN -->
+  <div id="catalogItemModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="catModalTitle">Artikel bearbeiten</h3>
+        <button class="btn btn-icon" data-close-modal="catalogItemModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input id="ciId" type="hidden" />
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ciName">Name</label>
+            <input id="ciName" class="input" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ciCategory">Kategorie</label>
+            <select id="ciCategory" class="select"></select>
+          </div>
+        </div>
+        <div id="ciDefaultStatusBox" class="banner banner-info" style="margin-bottom:0.85rem; padding:0.55rem 0.75rem;"></div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ciBag">Standard-Gepäckstück</label>
+            <select id="ciBag" class="select"></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ciSortOrder">Position in Reihenfolge (1 = oben)</label>
+            <input id="ciSortOrder" class="input" type="number" min="1" step="1" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ciWeight">Gewicht (Gramm)</label>
+            <input id="ciWeight" class="input" type="number" min="0" step="5" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ciHomeLoc">Lagerort zu Hause</label>
+            <input id="ciHomeLoc" class="input" placeholder="z. B. Keller, Eltern..." />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ciFlightRule">Fluggepäck-Regel</label>
+            <select id="ciFlightRule" class="select">
+              <option value="">Keine besondere Regel</option>
+              <option value="cabin_only">Nur Handgepäck (Akku / Wertgegenstand)</option>
+              <option value="checked_only">Nur Aufgabegepäck (Klinge / Werkzeug / Gas)</option>
+              <option value="liquid">Flüssigkeit (≤ 100 ml im Handgepäck)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ciFormulaType">Mengenformel (Reise-Assistent)</label>
+            <select id="ciFormulaType" class="select">
+              <option value="fixed">Fest (Standard-Menge)</option>
+              <option value="per_day_wash">1 pro Tag (+ Reserve)</option>
+              <option value="ratio_day_wash">Anteilig pro Tag (Faktor / Min / Max)</option>
+            </select>
+          </div>
+        </div>
+        <div id="ciFormulaParams" class="grid-3" style="margin-bottom:0.85rem;">
+          <div>
+            <label class="form-label" id="ciParam1Lbl" for="ciFormulaParam1">Menge</label>
+            <input id="ciFormulaParam1" class="input" type="number" step="0.05" min="0" />
+          </div>
+          <div id="ciParam2Wrap">
+            <label class="form-label" for="ciFormulaMin">Minimum</label>
+            <input id="ciFormulaMin" class="input" type="number" step="1" min="1" placeholder="1" />
+          </div>
+          <div id="ciParam3Wrap">
+            <label class="form-label" for="ciFormulaMax">Maximum (leer = offen)</label>
+            <input id="ciFormulaMax" class="input" type="number" step="1" min="1" placeholder="offen" />
+          </div>
+        </div>
+        <div class="form-group" style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+          <label class="check-chip"><input id="ciLastMinute" type="checkbox" /> ⏰ Kurz vor Abfahrt (Last-Minute)</label>
+          <label class="check-chip"><input id="ciArchived" type="checkbox" /> Archiviert (in neuen Reisen ausblenden)</label>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Profil-Trigger (wann schlägt der Assistent den Artikel vor?)</label>
+          <div class="checkbox-grid" id="ciTagsGrid"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ciBundles">Abhängiges Zubehör (Bundles, Komma-getrennte IDs oder Auswahl unten)</label>
+          <select id="ciBundleAddSelect" class="select" style="margin-bottom:0.4rem;"></select>
+          <div id="ciBundleChips" class="bag-chips" style="margin-top:0;"></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button id="resetItemDefaultBtn" class="btn btn-sm" type="button">↺ Artikel auf Default</button>
+        <div style="display:flex; gap:0.5rem;">
+          <button class="btn" data-close-modal="catalogItemModal">Abbrechen</button>
+          <button id="saveCatalogItemBtn" class="btn btn-primary">Speichern</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
